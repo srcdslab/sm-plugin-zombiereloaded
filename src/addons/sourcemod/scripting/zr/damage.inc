@@ -431,6 +431,7 @@ public Action DamageSuicideIntercept(int client, const char[] command, int argc)
     // Check general criterias.
     if ((suicideAfterInfect && !InfectHasZombieSpawned()) || // Check if it should block suicides before mother zombie.
         !ZRIsClientValid(client) ||                     // Validate client (to stop console).
+        !IsClientInGame(client) ||                      // Command sent while still connecting.
         !IsPlayerAlive(client))                         // Check if dead.
     {
         // Allow command.
