@@ -136,7 +136,7 @@ public int APIHumanClient(Handle plugin, int numParams)
 {
     int client = GetNativeCell(1);
     bool respawn = view_as<bool>(GetNativeCell(2));
-    bool protect = view_as<bool>(GetNativeCell(2));
+    bool protect = view_as<bool>(GetNativeCell(3));
 
     // Validate the client index.
     APIValidateClientIndex(client, Condition_True);
