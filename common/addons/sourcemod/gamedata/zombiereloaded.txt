@@ -4,12 +4,12 @@
 	{
 		"Offsets"
 		{
-			// CCSPlayer::TraceAttack stores trace.hitgroup here (x86: 0x12AC, x86_64: 0x1530)
+			// CCSPlayer::TraceAttack stores trace.hitgroup here (linux: 0x12B0, linux64: 0x1530)
 			"m_LastHitGroup"
 			{
 				"windows"	"4779"
 				"windows64" "4779"
-				"linux"		"4780"
+				"linux"		"4784"
 				"linux64"		"5424"
 			}
 		}
