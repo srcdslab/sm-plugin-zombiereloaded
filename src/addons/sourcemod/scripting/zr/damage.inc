@@ -225,9 +225,10 @@ public Action DamageOnTakeDamage(int client, int &attacker, int &inflictor, floa
     if (custom)
         return Plugin_Continue;
 
-    // Get classname of the inflictor.
+    // Get classname of the inflictor. It can be an entity without an edict (index above 2047).
     char classname[64];
-    GetEdictClassname(inflictor, classname, sizeof(classname));
+    if (IsValidEntity(inflictor))
+        GetEntityClassname(inflictor, classname, sizeof(classname));
 
     // If entity is a trigger, then allow damage. (Map is damaging client)
     if (StrContains(classname, "trigger") > -1)
@@ -483,8 +484,8 @@ public void DamageOnTakeDamageAlivePost(int victim, int attacker, int inflictor,
         if (weapon > 0)
             GetEdictClassname(weapon, weaponname, sizeof(weaponname));
     }
-    else
-        GetEdictClassname(inflictor, weaponname, sizeof(weaponname));
+    else if (IsValidEntity(inflictor))
+        GetEntityClassname(inflictor, weaponname, sizeof(weaponname));
 
     ReplaceString(weaponname, sizeof(weaponname), "weapon_", "");
     ReplaceString(weaponname, sizeof(weaponname), "_projectile", "");
