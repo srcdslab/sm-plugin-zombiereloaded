@@ -468,6 +468,13 @@ int ClassAdminTeamSelected[MAXPLAYERS + 1];
 Cookie g_hClassCookieClassSelected[ZR_CLASS_TEAMCOUNT];
 
 /**
+ * Whether the class saved in the client's cookie was refused when it was loaded,
+ * for each team. The flags can be given after the only OnClientPostAdminCheck
+ * of the connection (VIP plugins), so the class is checked again later.
+ */
+bool ClassSavedRefused[MAXPLAYERS + 1][ZR_CLASS_TEAMCOUNT];
+
+/**
  * Cache for the currently selected attribute multiplier (admin menus).
  */
 ClassMultipliers ClassAdminAttributeSelected[MAXPLAYERS + 1];
@@ -1043,6 +1050,71 @@ void ClassRestoreNextIndexes(int client, int excludeTeam = -1)
 }
 
 /**
+ * Check if a saved class exists and belongs to the team, but can't be used by
+ * the client for now (flags, group, admin-only or personal class).
+ *
+ * @param client    The client index.
+ * @param index     Index of the saved class, or -1 if it wasn't found.
+ * @param teamid    The team the class was saved for.
+ * @param filter    Filter with the permissions of the client.
+ *
+ * @return          True if the class is only refused to this client, false if
+ *                  it's allowed or not a valid choice for anyone.
+ */
+bool ClassIsSavedClassRefused(int client, int index, int teamid, ClassFilter filter)
+{
+    if (index < 0 ||
+        !ClassTeamCompare(index, teamid) ||
+        (ClassGetFlags(index) & ZR_CLASS_FLAG_MOTHER_ZOMBIE))
+    {
+        return false;
+    }
+
+    return !ClassIsClientAllowed(client, index) || !ClassFilterMatch(index, filter);
+}
+
+/**
+ * Selects the saved classes that were refused when the client joined, if the
+ * client is allowed to use them now. Only reads memory.
+ *
+ * @param client    The client index.
+ */
+void ClassRestoreRefusedClasses(int client)
+{
+    ClassFilter filter;
+    char ident[64];
+
+    for (int teamid = 0; teamid < ZR_CLASS_TEAMCOUNT; teamid++)
+    {
+        if (!ClassSavedRefused[client][teamid])
+        {
+            continue;
+        }
+
+        g_hClassCookieClassSelected[teamid].Get(client, ident, sizeof(ident));
+        int classindex = ClassGetIndexByIdentifier(ident);
+
+        // Same restrictions as when the client joined, with the current flags.
+        filter.ClassFilter_DenyFlags = ZR_CLASS_FLAG_MOTHER_ZOMBIE;
+        filter.ClassFilter_DenyFlags += !ZRIsClientAdmin(client) ? ZR_CLASS_FLAG_ADMIN_ONLY : 0;
+        filter.ClassFilter_Client = client;
+
+        if (classindex < 0 ||
+            !ClassTeamCompare(classindex, teamid) ||
+            !ClassFilterMatch(classindex, filter))
+        {
+            continue;
+        }
+
+        ClassSavedRefused[client][teamid] = false;
+        ClassSelected[client][teamid] = classindex;
+
+        // May hold the default class, saved when the client was mother zombie.
+        ClassSelectedNext[client][teamid] = -1;
+    }
+}
+
+/**
  * Sets default class identifiers for each team on all players, or a single player
  * if specified.
  *
@@ -1110,6 +1182,12 @@ void ClassClientSetDefaultIdentifiers(int client = -1)
             zombieindex = ClassGetIndexByIdentifier(zombie_ident);
             humanindex = ClassGetIndexByIdentifier(human_ident);
             adminindex = ClassGetIndexByIdentifier(admin_ident);
+
+            // Remember the classes that are only refused to this client. Their
+            // cookies must be kept: the flags may not be loaded yet.
+            ClassSavedRefused[client][ZR_CLASS_TEAM_ZOMBIES] = ClassIsSavedClassRefused(client, zombieindex, ZR_CLASS_TEAM_ZOMBIES, filter_valid);
+            ClassSavedRefused[client][ZR_CLASS_TEAM_HUMANS] = ClassIsSavedClassRefused(client, humanindex, ZR_CLASS_TEAM_HUMANS, filter_valid);
+            ClassSavedRefused[client][ZR_CLASS_TEAM_ADMINS] = ClassIsSavedClassRefused(client, adminindex, ZR_CLASS_TEAM_ADMINS, filter_valid);
 
             // Fix: if class index was not found, then use default ones
             // Check if class is personal and client is allowed to use it
@@ -1230,20 +1308,21 @@ void ClassClientSetDefaultIdentifiers(int client = -1)
         else
             ClassReloadPlayerCache(client, humanindex);
 
-        // Save indexes in cookies if enabled, and not already saved.
+        // Save indexes in cookies if enabled, and not already saved. Never
+        // replace a class that is only refused to this client.
         if (saveclasses)
         {
-            if (!haszombie && zombieindex != -1)
+            if (!haszombie && !ClassSavedRefused[client][ZR_CLASS_TEAM_ZOMBIES] && zombieindex != -1)
             {
                 ClassGetIdentifier(zombieindex, zombie_ident, sizeof(zombie_ident), ZR_CLASS_CACHE_MODIFIED);
                 g_hClassCookieClassSelected[ZR_CLASS_TEAM_ZOMBIES].Set(client, zombie_ident);
             }
-            if (!hashuman && humanindex != -1)
+            if (!hashuman && !ClassSavedRefused[client][ZR_CLASS_TEAM_HUMANS] && humanindex != -1)
             {
                 ClassGetIdentifier(humanindex, human_ident, sizeof(human_ident), ZR_CLASS_CACHE_MODIFIED);
                 g_hClassCookieClassSelected[ZR_CLASS_TEAM_HUMANS].Set(client, human_ident);
             }
-            if (!hasadmin && adminindex != -1)
+            if (!hasadmin && !ClassSavedRefused[client][ZR_CLASS_TEAM_ADMINS] && adminindex != -1)
             {
                 ClassGetIdentifier(adminindex, admin_ident, sizeof(admin_ident), ZR_CLASS_CACHE_MODIFIED);
                 g_hClassCookieClassSelected[ZR_CLASS_TEAM_ADMINS].Set(client, admin_ident);
@@ -1289,6 +1368,9 @@ ClassSelectResult ClassSelectClientClass(int client, int classIndex, bool applyI
     bool iszombie = InfectIsClientInfected(client);
     int teamid = ClassGetTeamID(classIndex, ZR_CLASS_CACHE_MODIFIED);
     ClassSelectResult selectResult = ClassSelected_NoChange;
+
+    // This choice replaces the saved class that was refused, if any.
+    ClassSavedRefused[client][teamid] = false;
 
     // Allow instant class change if enabled and both class and player is human.
     if (applyIfPossible &&
