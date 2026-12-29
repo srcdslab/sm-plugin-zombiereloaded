@@ -113,6 +113,12 @@ void ClassOnClientConnected(int client)
     // Initialize the admin checked variable.
     g_bAdminChecked[client] = false;
 
+    // Drop the refused classes of the previous occupant.
+    for (int teamid = 0; teamid < ZR_CLASS_TEAMCOUNT; teamid++)
+    {
+        ClassSavedRefused[client][teamid] = false;
+    }
+
     // Reset Player Personal Class
     for (int i = 0; i < ZR_CLASS_MAX; i++)
     {
@@ -272,6 +278,9 @@ void ClassOnClientSpawn(int client)
     // Reset attributes by triggering death event.
     ClassOnClientDeath(client);
 
+    // Select the saved classes again if the client got the flags since joining.
+    ClassRestoreRefusedClasses(client);
+
     // Restore class indexes to be selected on spawn, if available.
     ClassRestoreNextIndexes(client);
 
@@ -402,6 +411,9 @@ void ClassOnClientDeath(int client)
  */
 void ClassOnClientInfected(int client, bool motherzombie = false) //responsavel pela troca de classe
 {
+    // Select the saved classes again if the client got the flags since joining.
+    ClassRestoreRefusedClasses(client);
+
     int classindex = ClassGetActiveIndex(client);
     int isadmin;
     int motherindex;
